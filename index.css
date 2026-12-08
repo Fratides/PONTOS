@@ -66,8 +66,150 @@ button {
   margin-bottom: 12px;
 }
 
+.dashboard-products-control {
+  gap: 8px;
+  border-radius: 12px;
+}
+
+.dashboard-theme-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dashboard-control-label {
+  display: none;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (min-width: 768px) {
+  .dashboard-products-control {
+    width: auto;
+    padding: 0 12px;
+  }
+
+  .dashboard-control-label {
+    display: inline;
+  }
+}
+
 .app-canvas {
   background-color: #f4f3ef;
+}
+
+.expenses-sidebar {
+  display: none;
+}
+
+.sales-sidebar {
+  display: none;
+}
+
+.sales-summary-action {
+  display: none;
+}
+
+@media (min-width: 768px) and (max-width: 1503px) {
+  .expenses-inline {
+    display: none;
+  }
+
+  .expenses-sidebar {
+    position: fixed;
+    z-index: 40;
+    top: 88px;
+    left: 16px;
+    display: block;
+    width: min(260px, calc(max(248px, calc((100vw - 1152px) / 2 + 124px)) - 8px));
+    height: calc(100vh - 104px);
+  }
+
+  .expenses-sidebar > section {
+    max-height: 100%;
+  }
+
+  .app-canvas > main {
+    width: calc(100vw - max(248px, calc((100vw - 1152px) / 2 + 124px)) - 16px);
+    max-width: 1152px;
+    margin-left: max(248px, calc((100vw - 1152px) / 2 + 124px));
+    margin-right: 16px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .sales-summary-action {
+    display: grid;
+  }
+}
+
+@media (min-width: 1280px) and (max-width: 1503px) {
+  .sales-inline {
+    display: none;
+  }
+
+  .expenses-sidebar {
+    width: min(240px, calc((100vw - 832px) / 2));
+  }
+
+  .sales-sidebar {
+    position: fixed;
+    z-index: 40;
+    top: 88px;
+    right: 16px;
+    display: block;
+    width: min(240px, calc((100vw - 832px) / 2));
+    height: calc(100vh - 104px);
+  }
+
+  .sales-sidebar > section {
+    max-height: 100%;
+  }
+
+  .app-canvas > main {
+    width: calc(100vw - 528px);
+    margin-left: 256px;
+    margin-right: 272px;
+  }
+}
+
+@media (min-width: 1504px) {
+  .expenses-inline {
+    display: none;
+  }
+
+  .sales-inline {
+    display: none;
+  }
+
+  .expenses-sidebar {
+    position: fixed;
+    z-index: 40;
+    top: 88px;
+    left: max(16px, calc((100vw - 1152px) / 2 - 272px));
+    display: block;
+    width: min(260px, calc((100vw - 1152px) / 2 + 4px));
+    height: calc(100vh - 104px);
+  }
+
+  .expenses-sidebar > section {
+    max-height: 100%;
+  }
+
+  .sales-sidebar {
+    position: fixed;
+    z-index: 40;
+    top: 88px;
+    right: max(16px, calc((100vw - 1152px) / 2 - 272px));
+    display: block;
+    width: min(260px, calc((100vw - 1152px) / 2 + 4px));
+    height: calc(100vh - 104px);
+  }
+
+  .sales-sidebar > section {
+    max-height: 100%;
+  }
 }
 
 .products-panel-backdrop {
@@ -183,6 +325,10 @@ button {
 
 :root[data-theme="dark"] .theme-toggle:hover {
   background: #334155;
+}
+
+:root[data-theme="dark"] .dashboard-control-label {
+  color: #cbd5e1;
 }
 
 :root[data-theme="dark"] [class~="bg-white"] {

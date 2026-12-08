@@ -46,7 +46,7 @@ const fieldClass =
   "h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10";
 
 function emptyData() {
-  return { unitPrice: 0, products: [], points: [], orders: [] };
+  return { unitPrice: 0, products: [], points: [], orders: [], expenses: [], sales: [] };
 }
 
 function normalizeData(value) {
@@ -72,6 +72,36 @@ function normalizeData(value) {
     points: value.points.filter(
       (point) => point && typeof point.id === "string" && typeof point.name === "string",
     ),
+    expenses: Array.isArray(value.expenses)
+      ? value.expenses.filter(
+          (expense) =>
+            expense &&
+            typeof expense.id === "string" &&
+            typeof expense.name === "string" &&
+            expense.name.trim().length > 0 &&
+            Number.isFinite(expense.amount) &&
+            expense.amount > 0 &&
+            typeof expense.date === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(expense.date),
+        )
+      : [],
+    sales: Array.isArray(value.sales)
+      ? value.sales.filter(
+          (sale) =>
+            sale &&
+            typeof sale.id === "string" &&
+            typeof sale.name === "string" &&
+            sale.name.trim().length > 0 &&
+            Number.isFinite(sale.amount) &&
+            sale.amount > 0 &&
+            typeof sale.date === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(sale.date),
+        ).map((sale) => ({
+          ...sale,
+          quantity:
+            Number.isInteger(sale.quantity) && sale.quantity > 0 ? sale.quantity : 1,
+        }))
+      : [],
     orders: value.orders.filter(
       (order) => order && typeof order.id === "string" && typeof order.pointId === "string",
     ).map((order) => {
@@ -232,7 +262,14 @@ function CurrencyInput({ id, label, value, onChange, className = fieldClass, ...
   );
 }
 
-function SummaryCard({ title, value, hint, icon: Icon, tone = "slate" }) {
+function SummaryCard({
+  title,
+  value,
+  hint,
+  icon: Icon,
+  tone = "slate",
+  mobileAction,
+}) {
   const tones = {
     slate: "border-slate-200 bg-white text-slate-500",
     green: "border-emerald-200 bg-emerald-50/60 text-emerald-700",
@@ -243,24 +280,463 @@ function SummaryCard({ title, value, hint, icon: Icon, tone = "slate" }) {
     green: "bg-emerald-100 text-emerald-700",
     amber: "bg-amber-100 text-amber-700",
   };
-
+  const actionTones = {
+    slate: "text-slate-600 hover:bg-slate-100 focus:ring-slate-500/20",
+    green: "text-emerald-700 hover:bg-emerald-100 focus:ring-emerald-500/20",
+    amber: "text-amber-700 hover:bg-amber-100 focus:ring-amber-500/20",
+  };
   return (
-    <article className={`min-w-0 rounded-xl border p-2 text-center sm:rounded-2xl sm:p-5 sm:text-left ${tones[tone]}`}>
+    <article className={`relative min-w-0 rounded-xl border p-2 text-center sm:rounded-2xl sm:p-5 sm:text-left ${tones[tone]}`}>
+      {mobileAction && (
+        <button
+          type="button"
+          aria-label={mobileAction.label}
+          aria-expanded={mobileAction.expanded}
+          aria-controls={mobileAction.controls}
+          onClick={mobileAction.onClick}
+          className={`absolute left-2 top-2 grid size-9 place-items-center rounded-lg bg-transparent transition focus:outline-none focus:ring-4 xl:hidden ${mobileAction.replaceIconAtMedium || mobileAction.hideAtMedium ? "md:hidden" : ""} ${actionTones[tone]}`}
+        >
+          <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      )}
       <div className="flex min-w-0 flex-col items-center gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="w-full min-w-0">
-          <p className="min-h-6 text-[10px] font-medium leading-3 sm:min-h-0 sm:text-sm sm:leading-normal">
+          <p className="min-h-6 text-xs font-medium leading-3 sm:min-h-0 sm:text-sm sm:leading-normal">
             {title}
           </p>
-          <strong className="mt-1 block whitespace-nowrap text-sm font-semibold leading-[14px] tracking-tighter text-slate-900 sm:mt-2 sm:text-2xl sm:leading-tight sm:tracking-tight">
+          <strong className="mt-0.5 block whitespace-nowrap text-base font-semibold leading-4 tracking-tighter text-slate-900 sm:mt-2 sm:text-2xl sm:leading-tight sm:tracking-tight">
             {value}
           </strong>
         </div>
-        <span className={`hidden size-10 shrink-0 place-items-center rounded-xl sm:grid ${iconTones[tone]}`}>
-          <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-        </span>
+        {mobileAction?.replaceIconAtMedium ? (
+          <>
+            <span className={`hidden size-10 shrink-0 place-items-center rounded-xl sm:grid md:hidden xl:grid ${iconTones[tone]}`}>
+              <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+            </span>
+            <button
+              type="button"
+              aria-label={mobileAction.label}
+              aria-expanded={mobileAction.expanded}
+              aria-controls={mobileAction.controls}
+              onClick={mobileAction.onClick}
+              className="sales-summary-action size-10 shrink-0 place-items-center rounded-xl bg-emerald-700 text-white shadow-md transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-500/30"
+            >
+              <Plus size={21} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          </>
+        ) : (
+          <span className={`hidden size-10 shrink-0 place-items-center rounded-xl sm:grid ${iconTones[tone]}`}>
+            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+        )}
       </div>
       <p className="mt-2 hidden text-xs text-slate-500 sm:block">{hint}</p>
     </article>
+  );
+}
+
+function CatalogSaleForm({ products, draft, setDraft, onSubmit, className, id }) {
+  const selectedProduct = products.find((product) => product.id === draft.productId);
+  const quantity = Number(draft.quantity);
+  const totalCents =
+    selectedProduct && Number.isInteger(quantity) && quantity > 0
+      ? Math.round(selectedProduct.unitPrice * 100) * quantity
+      : 0;
+
+  return (
+    <form
+      id={id}
+      className={className ?? "grid gap-3 border-y border-slate-100 bg-slate-50/60 px-4 py-4"}
+      onSubmit={onSubmit}
+    >
+      <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600">
+        Produto cadastrado
+        <select
+          className={fieldClass}
+          value={draft.productId}
+          onChange={(event) =>
+            setDraft((current) => ({ ...current, productId: event.target.value }))
+          }
+          required
+        >
+          <option value="">Selecione um produto</option>
+          {products.map((product) => (
+            <option key={product.id} value={product.id}>
+              {product.name} - {money(product.unitPrice)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+        Quantidade
+        <input
+          className={fieldClass}
+          type="number"
+          min="1"
+          step="1"
+          value={draft.quantity}
+          onChange={(event) =>
+            setDraft((current) => ({ ...current, quantity: event.target.value }))
+          }
+          required
+        />
+      </label>
+      <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+        Data da venda
+        <input
+          className={fieldClass}
+          type="date"
+          value={draft.date}
+          onChange={(event) =>
+            setDraft((current) => ({ ...current, date: event.target.value }))
+          }
+          required
+        />
+      </label>
+      <div className="flex items-center justify-between rounded-xl bg-white px-3 py-2.5 text-sm">
+        <span className="text-slate-500">Total recebido</span>
+        <strong className="font-semibold text-emerald-700">{money(totalCents / 100)}</strong>
+      </div>
+      <button
+        type="submit"
+        className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-600/20"
+      >
+        <Plus size={17} aria-hidden="true" />
+        Salvar venda
+      </button>
+    </form>
+  );
+}
+
+function ExpensePanel({
+  expenses,
+  expanded,
+  setExpanded,
+  draft,
+  setDraft,
+  onSubmit,
+  onDelete,
+  sidebar = false,
+}) {
+  const formId = sidebar ? "add-expense-form-sidebar" : "add-expense-form";
+  const sortedExpenses = [...expenses].sort(
+    (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+  );
+
+  useEffect(() => {
+    if (sidebar || !expanded) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") setExpanded(false);
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [expanded, setExpanded, sidebar]);
+
+  const addExpenseButton = (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-controls={formId}
+      data-expense-toggle
+      onClick={() => setExpanded((current) => !current)}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-600 font-semibold text-white transition hover:bg-amber-700 focus:outline-none focus:ring-4 focus:ring-amber-500/20 ${
+        sidebar
+          ? "relative h-11 w-[104px] px-2 text-center text-xs leading-3 tracking-tight"
+          : "hidden h-10 gap-1.5 whitespace-nowrap px-3.5 text-sm leading-none md:inline-flex"
+      }`}
+    >
+      <Plus
+        size={sidebar ? 14 : 16}
+        aria-hidden="true"
+        className={sidebar ? "absolute left-1.5 top-1.5" : ""}
+      />
+      {sidebar ? (
+        <span className="flex w-full flex-col items-center text-center leading-[0.8]">
+          <span>Adicionar</span>
+          <span>gasto</span>
+        </span>
+      ) : (
+        <span>Adicionar gasto</span>
+      )}
+    </button>
+  );
+
+  return (
+    <section
+      className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${
+        sidebar ? "flex max-h-[calc(100vh-2rem)] flex-col" : "mb-6"
+      }`}
+    >
+      <div className={sidebar ? "px-4 py-4" : "flex flex-wrap items-center justify-between gap-3 px-5 py-4 pl-[68px] sm:px-6 sm:pl-6"}>
+        {sidebar ? (
+          <>
+            <p className="text-xs font-semibold uppercase tracking-normal text-amber-700">
+              Controle financeiro
+            </p>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-slate-900">Gastos</h2>
+              {addExpenseButton}
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-normal text-amber-700">
+                Controle financeiro
+              </p>
+              <h2 className="mt-1 text-base font-semibold text-slate-900">Gastos</h2>
+            </div>
+            {addExpenseButton}
+          </>
+        )}
+      </div>
+      {!sidebar && (
+        <button
+          type="button"
+          aria-label={expanded ? "Fechar controle financeiro" : "Adicionar gasto"}
+          aria-expanded={expanded}
+          aria-controls={formId}
+          data-expense-toggle
+          onClick={() => setExpanded((current) => !current)}
+          className="hidden"
+        >
+          {expanded ? <X size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+        </button>
+      )}
+      <div
+        id={formId}
+        data-expense-form
+        className={
+          sidebar
+            ? expanded
+              ? "block"
+              : "hidden"
+            : expanded
+              ? "hidden md:block"
+              : "hidden"
+        }
+      >
+        <form
+          className={`grid gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-4 sm:px-6 ${
+            sidebar
+              ? "grid-cols-1"
+              : "sm:grid-cols-[minmax(0,1fr)_140px_160px_auto] sm:items-end"
+          }`}
+          onSubmit={onSubmit}
+        >
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600">
+            Nome do gasto
+            <input
+              className={fieldClass}
+              value={draft.name}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, name: event.target.value }))
+              }
+              maxLength={80}
+              placeholder="Ex.: Etiquetas"
+              required
+            />
+          </label>
+          <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+            Valor
+            <CurrencyInput
+              label="Valor do gasto"
+              value={draft.amount}
+              onChange={(amount) => setDraft((current) => ({ ...current, amount }))}
+              required
+            />
+          </label>
+          <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+            Data
+            <input
+              className={fieldClass}
+              type="date"
+              value={draft.date}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, date: event.target.value }))
+              }
+              required
+            />
+          </label>
+          <button
+            type="submit"
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-600/20"
+          >
+            <Save size={16} aria-hidden="true" />
+            Salvar
+          </button>
+        </form>
+      </div>
+      {sortedExpenses.length ? (
+        <ul
+          className={`divide-y divide-slate-100 border-t border-slate-100 ${
+            sidebar ? "min-h-0 flex-1 overflow-y-auto" : ""
+          }`}
+        >
+          {sortedExpenses.map((expense) => (
+            <li
+              key={expense.id}
+              className={`flex items-center justify-between gap-3 py-3 ${
+                sidebar ? "px-4" : "px-5 sm:px-6"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-slate-800">{expense.name}</p>
+                <p className="mt-0.5 text-xs text-slate-500">{formatDate(expense.date)}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <strong className="text-sm font-semibold text-amber-700">
+                  −{money(expense.amount)}
+                </strong>
+                <button
+                  type="button"
+                  aria-label={`Excluir gasto: ${expense.name}`}
+                  title="Excluir gasto"
+                  onClick={() => onDelete(expense)}
+                  className="grid size-9 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus:ring-4 focus:ring-rose-500/15"
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p
+          className={`border-t border-slate-100 px-5 py-4 text-sm text-slate-500 ${
+            sidebar ? "px-4" : "sm:px-6"
+          }`}
+        >
+          Nenhum gasto registrado. Adicione uma despesa para descontá-la do saldo recebido.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function SalesSidebar({
+  sales,
+  products,
+  draft,
+  setDraft,
+  onSubmit,
+  onDelete,
+  onOpenProducts,
+}) {
+  const [formExpanded, setFormExpanded] = useState(false);
+  const sortedSales = [...sales].sort(
+    (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+  );
+
+  return (
+    <section className="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex shrink-0 items-start justify-between gap-2 px-4 py-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-normal text-emerald-700">
+            Vendas avulsas
+          </p>
+          <h2 className="mt-1 text-base font-semibold text-slate-900">Registrar venda</h2>
+        </div>
+        {products.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={formExpanded}
+            aria-controls="catalog-sale-form"
+            onClick={() => setFormExpanded((expanded) => !expanded)}
+            className="relative inline-flex h-11 w-[104px] shrink-0 items-center justify-center rounded-xl bg-emerald-700 px-2 text-center text-xs font-semibold leading-3 tracking-tight text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-600/20"
+          >
+            {formExpanded ? (
+              <X size={14} className="absolute left-1.5 top-1.5" aria-hidden="true" />
+            ) : (
+              <Plus size={14} className="absolute left-1.5 top-1.5" aria-hidden="true" />
+            )}
+            {formExpanded ? (
+              <span>Fechar</span>
+            ) : (
+              <span className="flex w-full flex-col items-center text-center leading-[0.8]">
+                <span>Adicionar</span>
+                <span>venda</span>
+              </span>
+            )}
+          </button>
+        )}
+      </div>
+      {products.length ? (
+        formExpanded && (
+          <CatalogSaleForm
+            id="catalog-sale-form"
+            className="grid shrink-0 gap-3 border-y border-slate-100 bg-slate-50/60 px-4 py-4"
+            products={products}
+            draft={draft}
+            setDraft={setDraft}
+            onSubmit={onSubmit}
+          />
+        )
+      ) : (
+        <div className="border-y border-slate-100 bg-slate-50/60 px-4 py-4">
+          <p className="text-sm text-slate-600">
+            Cadastre um produto antes de registrar uma venda avulsa.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenProducts}
+            className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          >
+            <PanelRight size={15} aria-hidden="true" />
+            Produtos e valores
+          </button>
+        </div>
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <h3 className="text-sm font-semibold text-slate-900">Vendas registradas</h3>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+            {sales.length}
+          </span>
+        </div>
+        {sortedSales.length ? (
+          <ul className="divide-y divide-slate-100 border-t border-slate-100">
+            {sortedSales.map((sale) => (
+              <li key={sale.id} className="flex items-center justify-between gap-2 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-800">
+                    {sale.name}
+                    {sale.quantity > 1 ? ` × ${sale.quantity}` : ""}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">{formatDate(sale.date)}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <strong className="text-sm font-semibold text-emerald-700">
+                    {money(sale.amount)}
+                  </strong>
+                  <button
+                    type="button"
+                    aria-label={`Excluir venda de ${sale.name}`}
+                    title="Excluir venda"
+                    onClick={() => onDelete(sale)}
+                    className="grid size-9 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus:ring-4 focus:ring-rose-500/15"
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="border-t border-slate-100 px-4 py-4 text-sm text-slate-500">
+            Nenhuma venda avulsa registrada.
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -294,6 +770,23 @@ function Dashboard({ user, themeToggle }) {
   const [pointName, setPointName] = useState("");
   const [selectedPointId, setSelectedPointId] = useState(null);
   const [orderFormExpanded, setOrderFormExpanded] = useState(false);
+  const [expenseFormExpanded, setExpenseFormExpanded] = useState(false);
+  const [expenseDraft, setExpenseDraft] = useState({
+    name: "",
+    amount: "",
+    date: localDate(),
+  });
+  const [saleDraft, setSaleDraft] = useState({
+    name: "",
+    amount: "",
+    date: localDate(),
+  });
+  const [salesFormOpen, setSalesFormOpen] = useState(false);
+  const [catalogSaleDraft, setCatalogSaleDraft] = useState({
+    productId: "",
+    quantity: "1",
+    date: localDate(),
+  });
   const [productsPanelOpen, setProductsPanelOpen] = useState(false);
   const [productsPanelClosing, setProductsPanelClosing] = useState(false);
   const [productDraft, setProductDraft] = useState({ name: "", unitPrice: "" });
@@ -394,6 +887,19 @@ function Dashboard({ user, themeToggle }) {
     return () => cancelAnimationFrame(frame);
   }, [selectedPointId]);
 
+  useEffect(() => {
+    if (!expenseFormExpanded) return undefined;
+
+    function handleOutsidePointerDown(event) {
+      if (!(event.target instanceof Element)) return;
+      if (event.target.closest("[data-expense-form], [data-expense-toggle]")) return;
+      setExpenseFormExpanded(false);
+    }
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
+  }, [expenseFormExpanded]);
+
   const selectedPoint = data.points.find((point) => point.id === selectedPointId) ?? null;
   const selectedOrders = useMemo(
     () =>
@@ -405,6 +911,16 @@ function Dashboard({ user, themeToggle }) {
     [data.orders, selectedPoint],
   );
   const grandTotals = useMemo(() => getTotals(data.orders), [data.orders]);
+  const expenseTotalCents = useMemo(
+    () => data.expenses.reduce((total, expense) => total + Math.round(expense.amount * 100), 0),
+    [data.expenses],
+  );
+  const salesTotalCents = useMemo(
+    () => data.sales.reduce((total, sale) => total + Math.round(sale.amount * 100), 0),
+    [data.sales],
+  );
+  const balanceAfterExpenses =
+    (Math.round(grandTotals.received * 100) + salesTotalCents - expenseTotalCents) / 100;
   const activePointTotals = useMemo(() => getTotals(selectedOrders), [selectedOrders]);
   const productDraftPrice = parseCurrency(productDraft.unitPrice);
   const canSaveProduct =
@@ -440,15 +956,6 @@ function Dashboard({ user, themeToggle }) {
   }, [pendingDelete]);
 
   useEffect(() => {
-    if (!productsPanelOpen) return undefined;
-    function handleKeyDown(event) {
-      if (event.key === "Escape") setProductsPanelClosing(true);
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [productsPanelOpen]);
-
-  useEffect(() => {
     if (!productsPanelClosing) return undefined;
     const closeDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? 1
@@ -462,6 +969,11 @@ function Dashboard({ user, themeToggle }) {
 
   function closeProductsPanel() {
     setProductsPanelClosing(true);
+  }
+
+  function openProductsPanel() {
+    setProductsPanelClosing(false);
+    setProductsPanelOpen(true);
   }
 
   function notify(text, type = "success") {
@@ -600,6 +1112,8 @@ function Dashboard({ user, themeToggle }) {
       )
     ) {
       setProductDraft({ name: "", unitPrice: "" });
+      setProductsPanelClosing(false);
+      setProductsPanelOpen(true);
     }
   }
 
@@ -737,6 +1251,96 @@ function Dashboard({ user, themeToggle }) {
     }
   }
 
+  async function addExpense(event) {
+    event.preventDefault();
+    const name = expenseDraft.name.trim();
+    const amount = parseCurrency(expenseDraft.amount);
+    if (
+      !name ||
+      name.length > 80 ||
+      !expenseDraft.date ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      notify("Informe o nome, a data e um valor maior que zero para o gasto.", "error");
+      return;
+    }
+
+    const expense = {
+      id: createId(),
+      name,
+      amount: Math.round(amount * 100) / 100,
+      date: expenseDraft.date,
+    };
+    if (
+      await persist(
+        { ...data, expenses: [...data.expenses, expense] },
+        `Gasto de ${money(expense.amount)} registrado.`,
+      )
+    ) {
+      setExpenseDraft({ name: "", amount: "", date: localDate() });
+    }
+  }
+
+  async function addStandaloneSale(event) {
+    event.preventDefault();
+    const name = saleDraft.name.trim();
+    const amount = parseCurrency(saleDraft.amount);
+    if (
+      !name ||
+      name.length > 80 ||
+      !saleDraft.date ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      notify("Informe o produto, a data e um valor maior que zero para a venda.", "error");
+      return;
+    }
+
+    const sale = {
+      id: createId(),
+      name,
+      amount: Math.round(amount * 100) / 100,
+      date: saleDraft.date,
+    };
+    if (
+      await persist(
+        { ...data, sales: [...data.sales, sale] },
+        `Venda de ${money(sale.amount)} registrada.`,
+      )
+    ) {
+      setSaleDraft({ name: "", amount: "", date: localDate() });
+    }
+  }
+
+  async function addCatalogSale(event) {
+    event.preventDefault();
+    const product = data.products.find((item) => item.id === catalogSaleDraft.productId);
+    const quantity = Number(catalogSaleDraft.quantity);
+    if (!product || !Number.isInteger(quantity) || quantity <= 0 || !catalogSaleDraft.date) {
+      notify("Selecione um produto, informe uma quantidade válida e escolha a data.", "error");
+      return;
+    }
+
+    const totalCents = Math.round(product.unitPrice * 100) * quantity;
+    const sale = {
+      id: createId(),
+      productId: product.id,
+      name: product.name,
+      quantity,
+      amount: totalCents / 100,
+      date: catalogSaleDraft.date,
+    };
+    if (
+      await persist(
+        { ...data, sales: [...data.sales, sale] },
+        `Venda de ${money(sale.amount)} registrada.`,
+      )
+    ) {
+      setCatalogSaleDraft({ productId: "", quantity: "1", date: localDate() });
+    }
+  }
+
   async function saveOrderPrice(event, order) {
     event.preventDefault();
     const items = order.items.map((item) => {
@@ -779,6 +1383,14 @@ function Dashboard({ user, themeToggle }) {
     setPendingDelete({ type: "point", id: point.id, name: point.name, relatedOrders });
   }
 
+  function openDeleteExpense(expense) {
+    setPendingDelete({ type: "expense", id: expense.id, name: expense.name });
+  }
+
+  function openDeleteSale(sale) {
+    setPendingDelete({ type: "sale", id: sale.id, name: sale.name });
+  }
+
   async function confirmDelete() {
     if (!pendingDelete) return;
     if (pendingDelete.type === "point") {
@@ -792,6 +1404,24 @@ function Dashboard({ user, themeToggle }) {
         setPendingDelete(null);
         setEditingOrderId(null);
       }
+      return;
+    }
+
+    if (pendingDelete.type === "expense") {
+      const nextData = {
+        ...data,
+        expenses: data.expenses.filter((expense) => expense.id !== pendingDelete.id),
+      };
+      if (await persist(nextData, "Gasto excluído.")) setPendingDelete(null);
+      return;
+    }
+
+    if (pendingDelete.type === "sale") {
+      const nextData = {
+        ...data,
+        sales: data.sales.filter((sale) => sale.id !== pendingDelete.id),
+      };
+      if (await persist(nextData, "Venda excluída.")) setPendingDelete(null);
       return;
     }
 
@@ -851,14 +1481,18 @@ function Dashboard({ user, themeToggle }) {
         <div className="dashboard-theme-toggle items-center gap-2">
           <button
             type="button"
-            onClick={() => setProductsPanelOpen(true)}
-            aria-label="Abrir produtos e valores"
+            onClick={openProductsPanel}
+            aria-label="Produtos"
             title="Produtos e valores"
-            className="theme-toggle"
+            className="theme-toggle dashboard-products-control"
           >
             <PanelRight size={17} aria-hidden="true" />
+            <span className="dashboard-control-label">Produtos</span>
           </button>
-          <div>{themeToggle}</div>
+          <div className="dashboard-theme-control">
+            <span className="dashboard-control-label">Tema</span>
+            {themeToggle}
+          </div>
         </div>
         <header className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
@@ -876,7 +1510,7 @@ function Dashboard({ user, themeToggle }) {
                 </p>
               </div>
             </div>
-            <div className="hidden items-center justify-end gap-2 sm:flex">
+            <div className="hidden flex-col items-end justify-end gap-2 sm:flex md:-translate-y-3 lg:translate-y-0">
               {profileNameEditing ? (
                 <form className="flex items-center gap-1" onSubmit={saveProfileName}>
                   <label className="sr-only" htmlFor="profile-name">
@@ -945,7 +1579,7 @@ function Dashboard({ user, themeToggle }) {
 
         </header>
 
-        <section className="mb-6 grid grid-cols-3 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3" aria-label="Resumo geral">
+        <section className="mb-6 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 2xl:grid-cols-5" aria-label="Resumo geral">
           <SummaryCard
             title="Total em pedidos"
             value={money(grandTotals.orders)}
@@ -953,11 +1587,37 @@ function Dashboard({ user, themeToggle }) {
             icon={Package}
           />
           <SummaryCard
-            title="Total recebido"
-            value={money(grandTotals.received)}
-            hint="Pagamentos registrados"
+            title="Saldo após gastos"
+            value={money(balanceAfterExpenses)}
+            hint="Pontos e vendas avulsas menos gastos"
             icon={BadgeCheck}
+            tone={balanceAfterExpenses >= 0 ? "green" : "amber"}
+          />
+          <SummaryCard
+            title="Vendas avulsas"
+            value={money(salesTotalCents / 100)}
+            hint="Vendas fora dos pontos"
+            icon={Package}
             tone="green"
+            mobileAction={{
+              label: "Adicionar venda avulsa",
+              expanded: salesFormOpen,
+              controls: "catalog-sale-modal-form",
+              replaceIconAtMedium: true,
+              onClick: () => setSalesFormOpen(true),
+            }}
+          />
+          <SummaryCard
+            title="Gastos registrados"
+            value={money(expenseTotalCents / 100)}
+            hint="Despesas cadastradas"
+            icon={ReceiptText}
+            tone="amber"
+            mobileAction={{
+              label: "Abrir controle financeiro",
+              hideAtMedium: true,
+              onClick: () => setExpenseFormExpanded(true),
+            }}
           />
           <SummaryCard
             title="Total em aberto"
@@ -967,6 +1627,18 @@ function Dashboard({ user, themeToggle }) {
             tone={grandTotals.orders > grandTotals.received ? "amber" : "slate"}
           />
         </section>
+
+        <div className="expenses-inline hidden">
+          <ExpensePanel
+            expenses={data.expenses}
+            expanded={expenseFormExpanded}
+            setExpanded={setExpenseFormExpanded}
+            draft={expenseDraft}
+            setDraft={setExpenseDraft}
+            onSubmit={addExpense}
+            onDelete={openDeleteExpense}
+          />
+        </div>
 
         <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-5 py-5 sm:px-6">
@@ -1089,6 +1761,109 @@ function Dashboard({ user, themeToggle }) {
               </div>
             </div>
           )}
+        </section>
+
+        <section className="sales-inline mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 px-5 py-5 sm:px-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+              Vendas
+            </p>
+            <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-900">
+              Registrar venda avulsa
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Vendas de produtos feitas fora dos pontos cadastrados.
+            </p>
+            <form
+              className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px_160px_auto] sm:items-end"
+              onSubmit={addStandaloneSale}
+            >
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600">
+                Produto
+                <input
+                  className={fieldClass}
+                  value={saleDraft.name}
+                  onChange={(event) =>
+                    setSaleDraft((current) => ({ ...current, name: event.target.value }))
+                  }
+                  maxLength={80}
+                  placeholder="Ex.: Picolé"
+                  required
+                />
+              </label>
+              <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+                Valor recebido
+                <CurrencyInput
+                  label="Valor recebido pela venda"
+                  value={saleDraft.amount}
+                  onChange={(amount) => setSaleDraft((current) => ({ ...current, amount }))}
+                  required
+                />
+              </label>
+              <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+                Data
+                <input
+                  className={fieldClass}
+                  type="date"
+                  value={saleDraft.date}
+                  onChange={(event) =>
+                    setSaleDraft((current) => ({ ...current, date: event.target.value }))
+                  }
+                  required
+                />
+              </label>
+              <button
+                type="submit"
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-600/20"
+              >
+                <Plus size={17} aria-hidden="true" />
+                Registrar
+              </button>
+            </form>
+          </div>
+          <div className="px-5 py-4 sm:px-6">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-slate-900">Vendas registradas</h3>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                {data.sales.length} {data.sales.length === 1 ? "venda" : "vendas"}
+              </span>
+            </div>
+            {data.sales.length ? (
+              <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+                {[...data.sales]
+                  .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+                  .map((sale) => (
+                    <li
+                      key={sale.id}
+                      className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-800">{sale.name}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{formatDate(sale.date)}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <strong className="text-sm font-semibold text-emerald-700">
+                          {money(sale.amount)}
+                        </strong>
+                        <button
+                          type="button"
+                          aria-label={`Excluir venda de ${sale.name}`}
+                          title="Excluir venda"
+                          onClick={() => openDeleteSale(sale)}
+                          className="grid size-9 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus:ring-4 focus:ring-rose-500/15"
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-500">
+                Nenhuma venda avulsa registrada.
+              </p>
+            )}
+          </div>
         </section>
 
         {selectedPoint && (
@@ -1276,7 +2051,7 @@ function Dashboard({ user, themeToggle }) {
                       {!data.products.length && (
                         <button
                           type="button"
-                          onClick={() => setProductsPanelOpen(true)}
+                          onClick={openProductsPanel}
                           className="text-left text-xs font-medium text-amber-700 hover:underline"
                         >
                           Cadastre um produto na aba Produtos e valores para continuar.
@@ -1478,14 +2253,215 @@ function Dashboard({ user, themeToggle }) {
         </footer>
       </main>
 
+      <aside className="expenses-sidebar" aria-label="Controle financeiro">
+        <ExpensePanel
+          expenses={data.expenses}
+          expanded={expenseFormExpanded}
+          setExpanded={setExpenseFormExpanded}
+          draft={expenseDraft}
+          setDraft={setExpenseDraft}
+          onSubmit={addExpense}
+          onDelete={openDeleteExpense}
+          sidebar
+        />
+      </aside>
+      <aside className="sales-sidebar" aria-label="Registrar vendas avulsas">
+        <SalesSidebar
+          sales={data.sales}
+          products={data.products}
+          draft={catalogSaleDraft}
+          setDraft={setCatalogSaleDraft}
+          onSubmit={addCatalogSale}
+          onDelete={openDeleteSale}
+          onOpenProducts={openProductsPanel}
+        />
+      </aside>
+
+      {expenseFormExpanded && pendingDelete?.type !== "expense" && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/35 backdrop-blur-[1px] md:hidden"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setExpenseFormExpanded(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Controle financeiro"
+            data-expense-form
+            className="absolute bottom-3 left-3 right-3 top-[10vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-4 py-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-normal text-amber-700">
+                  Controle financeiro
+                </p>
+                <h2 className="mt-1 text-lg font-semibold text-slate-900">Gastos registrados</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar controle financeiro"
+                onClick={() => setExpenseFormExpanded(false)}
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-500/10"
+              >
+                <X size={19} aria-hidden="true" />
+              </button>
+            </div>
+            <form
+              className="grid shrink-0 gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-4"
+              onSubmit={addExpense}
+            >
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600">
+                Nome do gasto
+                <input
+                  className={fieldClass}
+                  value={expenseDraft.name}
+                  onChange={(event) =>
+                    setExpenseDraft((current) => ({ ...current, name: event.target.value }))
+                  }
+                  maxLength={80}
+                  placeholder="Ex.: Etiquetas"
+                  required
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+                  Valor
+                  <CurrencyInput
+                    label="Valor do gasto"
+                    value={expenseDraft.amount}
+                    onChange={(amount) =>
+                      setExpenseDraft((current) => ({ ...current, amount }))
+                    }
+                    required
+                  />
+                </label>
+                <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+                  Data
+                  <input
+                    className={fieldClass}
+                    type="date"
+                    value={expenseDraft.date}
+                    onChange={(event) =>
+                      setExpenseDraft((current) => ({ ...current, date: event.target.value }))
+                    }
+                    required
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-600/20"
+              >
+                <Save size={16} aria-hidden="true" />
+                Salvar
+              </button>
+            </form>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {data.expenses.length ? (
+                <ul className="divide-y divide-slate-100">
+                  {[...data.expenses]
+                    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+                    .map((expense) => (
+                      <li key={expense.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-slate-800">{expense.name}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">{formatDate(expense.date)}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <strong className="text-sm font-semibold text-amber-700">
+                            −{money(expense.amount)}
+                          </strong>
+                          <button
+                            type="button"
+                            aria-label={`Excluir gasto: ${expense.name}`}
+                            title="Excluir gasto"
+                            onClick={() => openDeleteExpense(expense)}
+                            className="grid size-9 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus:ring-4 focus:ring-rose-500/15"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className="px-4 py-5 text-sm text-slate-500">
+                  Nenhum gasto registrado. Adicione uma despesa para descontá-la do saldo recebido.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {salesFormOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/35 backdrop-blur-[1px] xl:hidden"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSalesFormOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sales-form-modal-title"
+            className="absolute bottom-3 left-3 right-3 top-[10vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-4 py-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-normal text-emerald-700">
+                  Vendas avulsas
+                </p>
+                <h2 id="sales-form-modal-title" className="mt-1 text-lg font-semibold text-slate-900">
+                  Adicionar venda
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar cadastro de venda"
+                onClick={() => setSalesFormOpen(false)}
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-500/10"
+              >
+                <X size={19} aria-hidden="true" />
+              </button>
+            </div>
+            {data.products.length ? (
+              <CatalogSaleForm
+                id="catalog-sale-modal-form"
+                className="min-h-0 flex-1 overflow-y-auto grid content-start gap-3 bg-slate-50/70 px-4 py-4"
+                products={data.products}
+                draft={catalogSaleDraft}
+                setDraft={setCatalogSaleDraft}
+                onSubmit={addCatalogSale}
+              />
+            ) : (
+              <div className="grid flex-1 content-center justify-items-center gap-3 px-5 py-8 text-center">
+                <p className="text-sm text-slate-600">
+                  Cadastre um produto antes de registrar uma venda avulsa.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSalesFormOpen(false);
+                    openProductsPanel();
+                  }}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                >
+                  <PanelRight size={15} aria-hidden="true" />
+                  Produtos e valores
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {productsPanelOpen && (
         <div
           className={`products-panel-backdrop fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px] ${
             productsPanelClosing ? "products-panel-backdrop-exit" : ""
           }`}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeProductsPanel();
-          }}
         >
           <aside
             role="dialog"
@@ -1533,10 +2509,10 @@ function Dashboard({ user, themeToggle }) {
                   <X size={17} aria-hidden="true" />
                 </button>
               </div>
-              <div className="flex flex-row-reverse items-center gap-2">
+              <div className="flex w-full flex-col items-start gap-1">
                 {profileNameEditing ? (
                   <form
-                    className="flex min-w-0 flex-1 items-center gap-1"
+                    className="flex w-full min-w-0 items-center gap-1"
                     onSubmit={saveProfileName}
                   >
                     <label className="sr-only" htmlFor="panel-profile-name">
@@ -1578,7 +2554,7 @@ function Dashboard({ user, themeToggle }) {
                     aria-label={`Editar nome do perfil: ${profileName}`}
                     title="Clique para editar o nome do perfil"
                     onClick={editProfileName}
-                    className="group flex min-h-9 min-w-0 flex-1 items-center gap-1 rounded-lg px-1 text-left text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/20"
+                    className="group flex min-h-9 w-full min-w-0 items-center gap-1 rounded-lg px-1 text-left text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/20"
                   >
                     <span className="truncate">{profileName}</span>
                     <Pencil
@@ -1742,7 +2718,8 @@ function Dashboard({ user, themeToggle }) {
 
       {pendingDelete && (
         <div
-          className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 backdrop-blur-[2px]"
+          data-expense-form
+          className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/40 p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setPendingDelete(null);
           }}
@@ -1758,14 +2735,24 @@ function Dashboard({ user, themeToggle }) {
               <Trash2 size={20} aria-hidden="true" />
             </div>
             <h2 id="delete-title" className="mt-4 text-lg font-semibold tracking-tight text-slate-950">
-              {pendingDelete.type === "point" ? "Excluir ponto?" : "Excluir pedido?"}
+              {pendingDelete.type === "point"
+                ? "Excluir ponto?"
+                : pendingDelete.type === "expense"
+                  ? "Excluir gasto?"
+                  : pendingDelete.type === "sale"
+                    ? "Excluir venda?"
+                  : "Excluir pedido?"}
             </h2>
             <p id="delete-description" className="mt-2 text-sm leading-6 text-slate-600">
               {pendingDelete.type === "point"
                 ? pendingDelete.relatedOrders
                   ? `Excluir o ponto “${pendingDelete.name}” também excluirá ${pendingDelete.relatedOrders} ${pendingDelete.relatedOrders === 1 ? "pedido vinculado" : "pedidos vinculados"}. Essa ação não pode ser desfeita.`
                   : `O ponto “${pendingDelete.name}” será excluído. Essa ação não pode ser desfeita.`
-                : "Este pedido e os recebimentos registrados nele serão excluídos. Essa ação não pode ser desfeita."}
+                : pendingDelete.type === "expense"
+                  ? `O gasto “${pendingDelete.name}” será excluído e deixará de ser descontado do saldo. Essa ação não pode ser desfeita.`
+                  : pendingDelete.type === "sale"
+                    ? `A venda de “${pendingDelete.name}” será excluída e deixará de compor o saldo. Essa ação não pode ser desfeita.`
+                    : "Este pedido e os recebimentos registrados nele serão excluídos. Essa ação não pode ser desfeita."}
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <button
