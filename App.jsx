@@ -402,7 +402,7 @@ function CatalogSaleForm({ products, draft, setDraft, onSubmit, className, id })
         className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-600/20"
       >
         <Plus size={17} aria-hidden="true" />
-        Salvar venda
+        Salvar
       </button>
     </form>
   );
@@ -782,6 +782,8 @@ function Dashboard({ user, themeToggle }) {
     date: localDate(),
   });
   const [salesFormOpen, setSalesFormOpen] = useState(false);
+  const [salesFormClosing, setSalesFormClosing] = useState(false);
+  const [expenseFormClosing, setExpenseFormClosing] = useState(false);
   const [catalogSaleDraft, setCatalogSaleDraft] = useState({
     productId: "",
     quantity: "1",
@@ -893,7 +895,7 @@ function Dashboard({ user, themeToggle }) {
     function handleOutsidePointerDown(event) {
       if (!(event.target instanceof Element)) return;
       if (event.target.closest("[data-expense-form], [data-expense-toggle]")) return;
-      setExpenseFormExpanded(false);
+      closeExpenseForm();
     }
 
     document.addEventListener("pointerdown", handleOutsidePointerDown);
@@ -969,6 +971,28 @@ function Dashboard({ user, themeToggle }) {
 
   function closeProductsPanel() {
     setProductsPanelClosing(true);
+  }
+
+  function openExpenseForm() {
+    setExpenseFormClosing(false);
+    setExpenseFormExpanded(true);
+  }
+
+  function closeExpenseForm() {
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      setExpenseFormClosing(true);
+    } else {
+      setExpenseFormExpanded(false);
+    }
+  }
+
+  function openSalesForm() {
+    setSalesFormClosing(false);
+    setSalesFormOpen(true);
+  }
+
+  function closeSalesForm() {
+    setSalesFormClosing(true);
   }
 
   function openProductsPanel() {
@@ -1604,7 +1628,7 @@ function Dashboard({ user, themeToggle }) {
               expanded: salesFormOpen,
               controls: "catalog-sale-modal-form",
               replaceIconAtMedium: true,
-              onClick: () => setSalesFormOpen(true),
+              onClick: openSalesForm,
             }}
           />
           <SummaryCard
@@ -1616,7 +1640,7 @@ function Dashboard({ user, themeToggle }) {
             mobileAction={{
               label: "Abrir controle financeiro",
               hideAtMedium: true,
-              onClick: () => setExpenseFormExpanded(true),
+              onClick: openExpenseForm,
             }}
           />
           <SummaryCard
@@ -2279,9 +2303,12 @@ function Dashboard({ user, themeToggle }) {
 
       {expenseFormExpanded && pendingDelete?.type !== "expense" && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/35 backdrop-blur-[1px] md:hidden"
+          data-expense-form
+          className={`mobile-modal-backdrop fixed inset-0 z-[60] bg-slate-950/35 backdrop-blur-[1px] md:hidden ${
+            expenseFormClosing ? "mobile-modal-backdrop-exit" : ""
+          }`}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setExpenseFormExpanded(false);
+            if (event.target === event.currentTarget) closeExpenseForm();
           }}
         >
           <div
@@ -2289,7 +2316,15 @@ function Dashboard({ user, themeToggle }) {
             aria-modal="true"
             aria-label="Controle financeiro"
             data-expense-form
-            className="absolute bottom-3 left-3 right-3 top-[10vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onAnimationEnd={(event) => {
+              if (event.animationName === "mobile-modal-exit") {
+                setExpenseFormExpanded(false);
+                setExpenseFormClosing(false);
+              }
+            }}
+            className={`mobile-modal-slide-up absolute bottom-3 left-3 right-3 top-[10vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ${
+              expenseFormClosing ? "mobile-modal-slide-down" : ""
+            }`}
           >
             <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-4 py-4">
               <div>
@@ -2301,7 +2336,7 @@ function Dashboard({ user, themeToggle }) {
               <button
                 type="button"
                 aria-label="Fechar controle financeiro"
-                onClick={() => setExpenseFormExpanded(false)}
+                onClick={closeExpenseForm}
                 className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-500/10"
               >
                 <X size={19} aria-hidden="true" />
@@ -2397,16 +2432,26 @@ function Dashboard({ user, themeToggle }) {
 
       {salesFormOpen && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/35 backdrop-blur-[1px] xl:hidden"
+          className={`mobile-modal-backdrop fixed inset-0 z-[60] bg-slate-950/35 backdrop-blur-[1px] xl:hidden ${
+            salesFormClosing ? "mobile-modal-backdrop-exit" : ""
+          }`}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSalesFormOpen(false);
+            if (event.target === event.currentTarget) closeSalesForm();
           }}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="sales-form-modal-title"
-            className="absolute bottom-3 left-3 right-3 top-[10vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onAnimationEnd={(event) => {
+              if (event.animationName === "mobile-modal-exit") {
+                setSalesFormOpen(false);
+                setSalesFormClosing(false);
+              }
+            }}
+            className={`mobile-modal-slide-up absolute bottom-3 left-3 right-3 top-[10vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ${
+              salesFormClosing ? "mobile-modal-slide-down" : ""
+            }`}
           >
             <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-4 py-4">
               <div>
@@ -2420,7 +2465,7 @@ function Dashboard({ user, themeToggle }) {
               <button
                 type="button"
                 aria-label="Fechar cadastro de venda"
-                onClick={() => setSalesFormOpen(false)}
+                onClick={closeSalesForm}
                 className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-500/10"
               >
                 <X size={19} aria-hidden="true" />
@@ -2443,7 +2488,7 @@ function Dashboard({ user, themeToggle }) {
                 <button
                   type="button"
                   onClick={() => {
-                    setSalesFormOpen(false);
+                    closeSalesForm();
                     openProductsPanel();
                   }}
                   className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
